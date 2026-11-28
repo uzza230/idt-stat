@@ -63,7 +63,7 @@ h2{margin:30px 0 12px;font-size:17px;font-weight:800}
 .mh span:last-child{font-weight:600;color:var(--g2)}
 .pl{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;text-align:left;background:var(--g1);color:var(--navy);border:0;border-radius:0;padding:7px 10px;font-size:14px;font-weight:700}
 .pl+.pl{border-top:1px solid var(--g3)}
-.pl .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl .tx{display:flex;flex-direction:column;min-width:0;flex:1}.pl .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pl .sb{font-size:11.5px;font-weight:500;opacity:.75;line-height:1.3;white-space:normal}.m16 .pl .tx{align-items:center}
 button.pl:not(:disabled):hover{background:var(--g2)}
 .pl.win{background:var(--navy);color:#fff}
 .pl.win i{font-style:normal;font-weight:800}
@@ -117,8 +117,8 @@ const clone=o=>JSON.parse(JSON.stringify(o));
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const $=id=>document.getElementById(id);
 /* saved = what viewers see (from the database); S = the admin's working copy */
-const saved={names:[...L],winners:{},updated:null};
-let S={names:saved.names.slice(),winners:{}};
+const saved={names:[...L],info:{},winners:{},updated:null};
+let S={names:saved.names.slice(),info:{},winners:{}};
 let isAdminUser=false,loaded=false,loadErr=false;
 const isDirty=()=>JSON.stringify([S.names,S.winners])!==JSON.stringify([saved.names,saved.winners]);
 const isAdm=()=>location.hash==='#admin';
@@ -127,16 +127,16 @@ const loggedIn=()=>isAdminUser;
 /* ---- database ---- */
 async function loadData(){
   const [p,m]=await Promise.all([
-    sb.from('players').select('slot,name,updated_at').order('slot'),
+    sb.from('players').select('slot,name,year,major,updated_at').order('slot'),
     sb.from('matches').select('match_no,winner_slot,updated_at').order('match_no')
   ]);
   if(p.error||m.error)throw (p.error||m.error);
-  const names=[...L],winners={};let upd=null;
-  for(const r of p.data){names[r.slot]=r.name;if(!upd||r.updated_at>upd)upd=r.updated_at}
+  const names=[...L],info={},winners={};let upd=null;
+  for(const r of p.data){names[r.slot]=r.name;info[r.slot]=[r.year,r.major].filter(Boolean).join(' · ');if(!upd||r.updated_at>upd)upd=r.updated_at}
   for(const r of m.data){if(r.winner_slot!==null)winners[r.match_no]=r.winner_slot;if(!upd||r.updated_at>upd)upd=r.updated_at}
   const wasDirty=loaded&&isDirty();
-  saved.names=names;saved.winners=winners;saved.updated=upd;
-  if(!wasDirty)S={names:names.slice(),winners:clone(winners)};
+  saved.names=names;saved.info=info;saved.winners=winners;saved.updated=upd;
+  if(!wasDirty)S={names:names.slice(),info:info,winners:clone(winners)};
   loaded=true;loadErr=false;
 }
 async function refresh(){
@@ -176,10 +176,10 @@ function sanitize(s){for(let m=1;m<=16;m++){const w=s.winners[m];if(w!==undefine
 function matchHTML(m,s,ro){
   const p=part(m,s),w=s.winners[m];
   const rows=p.map((x,k)=>{
-    let cls='pl',txt;
+    let cls='pl',txt,sub='';
     if(x==null){cls+=' empty';const [t,q]=SRC[m][k];txt=(t=='w'?'ผู้ชนะคู่ ':'ผู้แพ้คู่ ')+q}
-    else{txt=s.names[x];if(w!==undefined)cls+=w===x?' win':' lose'}
-    const inner=`<span class="nm">${esc(txt)}</span>${x!=null&&w===x?'<i>✓</i>':''}`;
+    else{txt=s.names[x];sub=(s.info||{})[x]||'';if(w!==undefined)cls+=w===x?' win':' lose'}
+    const inner=`<span class="tx"><span class="nm">${esc(txt)}</span>${sub?`<span class="sb">${esc(sub)}</span>`:''}</span>${x!=null&&w===x?'<i>✓</i>':''}`;
     return ro?`<div class="${cls}" title="${esc(txt)}">${inner}</div>`
       :`<button class="${cls}" data-m="${m}" data-k="${k}" title="${esc(txt)}" ${x==null?'disabled':''}>${inner}</button>`}).join('');
   return `<div class="match m${m}"><div class="mh"><span>คู่ที่ ${m}</span><span>${ROUND(m)}</span></div>${rows}</div>`;
@@ -292,7 +292,7 @@ function route(){
     $('saveBtn').onclick=doSave;
     $('outBtn').onclick=async()=>{
       try{await sb.auth.signOut()}catch(e){}
-      isAdminUser=false;S={names:saved.names.slice(),winners:clone(saved.winners)};
+      isAdminUser=false;S={names:saved.names.slice(),info:saved.info,winners:clone(saved.winners)};
       if(location.hash)location.hash='';else route();
     };
   }
